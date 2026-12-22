@@ -74,7 +74,8 @@ La première rubrique porte le nom du support et s’ouvre automatiquement
 Com’On et Time’On.
 
 - **Mise en page** regroupe le format A4 ou A3, le sens du papier et les cadres.
-- **Texte et couleurs** réunit la police, la taille, les majuscules et la couleur du titre.
+- **Texte et couleurs** réunit la police, la taille, les majuscules, la couleur du titre
+  et, sur un planning ou un calendrier, celle des jours.
 - **Changer de support** permet de passer à un autre type depuis l’éditeur.
 - **À propos de Pictool** affiche les crédits à l’écran uniquement.
 
@@ -320,16 +321,33 @@ conservé.
 1. Choisissez **Planning de la semaine** sur l’accueil.
 2. Mettez un prénom en titre, et ajoutez une **photo** avec
    « Ajouter une photo… » : elle s'affiche à côté du titre.
-3. Réglez les **jours affichés** (lundi–vendredi, +samedi, ou 7 jours) et le
-   nombre d'**activités le matin** et **l'après-midi**.
+3. Réglez les **jours affichés** (lundi–vendredi, +samedi, ou 7 jours), puis le
+   **nombre d'activités** de chaque demi-journée : deux le lundi matin, trois
+   le mardi matin, une seule le mercredi… La ligne **Tous** règle la semaine
+   entière d'un coup. **0** laisse la demi-journée libre.
 4. La **ligne « repas »** sépare matin et après-midi ; décochez-la si elle ne
    sert pas.
 5. Remplissez chaque carte comme pour un séquentiel : cliquez la carte, puis le
    pictogramme.
 
-Chaque jour a sa couleur — lundi bleu, mardi rouge, mercredi jaune, jeudi
-violet, vendredi vert, samedi orange, dimanche rose. Les cartes restent
-blanches à cadre noir pour que le pictogramme reste bien lisible.
+Les demi-journées ont la même hauteur toute la semaine, et la ligne « repas »
+reste droite. Une activité seule prend donc toute la place de sa demi-journée.
+À l'inverse, plus une demi-journée est remplie, plus les cartes rapetissent : à
+partir de cinq activités dans la même journée, préférez une feuille **A3**.
+
+### La couleur des jours
+
+Au départ : lundi bleu, mardi rouge, mercredi jaune, jeudi violet, vendredi
+vert, samedi orange, dimanche rose. Pour reprendre votre propre code, ouvrez
+**Texte et couleurs → Couleur des jours**, touchez un jour, puis sa couleur.
+**Couleurs de départ** annule tout.
+
+Le réglage vaut pour le planning, les noms de jours du calendrier et la pastille
+du jour des cartes à découper. Ce navigateur s'en souvient pour vos prochains
+supports ; un support déjà enregistré garde les siennes.
+
+Les cartes restent blanches à cadre noir pour que le pictogramme reste bien
+lisible.
 
 Changer de type conserve le titre, le format et la taille du texte, mais
 remplace le contenu : enregistrez avant de basculer si besoin.

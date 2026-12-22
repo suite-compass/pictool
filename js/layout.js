@@ -80,8 +80,10 @@
   }
 
   /* ───────── Jours de la semaine ─────────
-     Code couleur repris des plannings de l'IME. `ink` est une version
-     assombrie de `fill`, pour que le nom du jour reste lisible sur blanc. */
+     Couleurs de départ, reprises des plannings de l'IME. Chacun peut les
+     remplacer par une teinte de la palette : voir dayColor(). `ink` est une
+     version assombrie de `fill`, pour que le nom du jour reste lisible sur
+     blanc. */
 
   var DAYS = [
     { nom: 'LUNDI',    fill: '#2a7fd4', ink: '#1a4f85' },
@@ -101,9 +103,42 @@
     ];
   }
 
-  /* Nombre de cartes par jour, repas non compris. */
-  function weekSlots(doc) {
-    return Math.max(1, (doc.rowsMorning || 0) + (doc.rowsAfternoon || 0));
+  /* ───────── Planning : des demi-journées inégales ─────────
+     `rowsMorning` et `rowsAfternoon` sont deux tableaux de sept nombres, un
+     par jour : deux activités le lundi matin, trois le mardi matin. Les
+     cartes restent rangées à plat dans doc.steps, jour après jour, matin
+     puis après-midi. */
+
+  /* Nombre de cartes d'un jour, repas non compris. */
+  function weekSlots(doc, jour) {
+    return (doc.rowsMorning[jour] || 0) + (doc.rowsAfternoon[jour] || 0);
+  }
+
+  /* Rang de la première carte d'un jour dans doc.steps. */
+  function weekOffset(doc, jour) {
+    var debut = 0;
+    for (var j = 0; j < jour; j++) debut += weekSlots(doc, j);
+    return debut;
+  }
+
+  /* L'inverse : à quel jour et à quelle demi-journée appartient une carte. */
+  function weekPlace(doc, index) {
+    var debut = 0;
+    for (var j = 0; j < doc.dayCount; j++) {
+      var n = weekSlots(doc, j);
+      if (index < debut + n) {
+        var rang = index - debut;
+        var matin = rang < doc.rowsMorning[j];
+        return {
+          jour: j,
+          matin: matin,
+          rang: matin ? rang : rang - doc.rowsMorning[j],
+          total: matin ? doc.rowsMorning[j] : doc.rowsAfternoon[j]
+        };
+      }
+      debut += n;
+    }
+    return null;
   }
 
   /* ───────── Calendrier mensuel ───────── */
@@ -124,8 +159,9 @@
 
   /* ───────── Palette partagée ─────────
      Dix couleurs franches, les mêmes partout : bandeau des cartes, encadré du
-     titre, et tout ce qui viendra ensuite. Chacune porte l'encre à écrire
-     par-dessus, pour que le texte reste lisible sans avoir à y penser.
+     titre, couleur des jours. Chacune porte `ink`, l'encre à écrire
+     par-dessus, et `fonce`, la même teinte assombrie pour écrire sur du
+     blanc : le texte reste lisible sans avoir à y penser.
 
      Le sens des couleurs appartient à celui qui fabrique le support. À l'IME,
      le rouge dit « activité », le gris « vie quotidienne » et le vert
@@ -134,16 +170,17 @@
      que les couleurs, jamais leur signification. */
 
   var PALETTE = [
-    { id: 'rouge',     nom: 'Rouge',     fill: '#c92a2a', ink: '#ffffff' },
-    { id: 'orange',    nom: 'Orange',    fill: '#e2711d', ink: '#ffffff' },
-    { id: 'jaune',     nom: 'Jaune',     fill: '#f5c518', ink: '#000000' },
-    { id: 'vert',      nom: 'Vert',      fill: '#1f7a3d', ink: '#ffffff' },
-    { id: 'turquoise', nom: 'Turquoise', fill: '#0f8b8d', ink: '#ffffff' },
-    { id: 'bleu',      nom: 'Bleu',      fill: '#2a6fd4', ink: '#ffffff' },
-    { id: 'violet',    nom: 'Violet',    fill: '#7b4fc0', ink: '#ffffff' },
-    { id: 'rose',      nom: 'Rose',      fill: '#c2528a', ink: '#ffffff' },
-    { id: 'marron',    nom: 'Marron',    fill: '#8a5a2b', ink: '#ffffff' },
-    { id: 'gris',      nom: 'Gris',      fill: '#dcdcdc', ink: '#000000' }
+    { id: 'rouge',     nom: 'Rouge',     fill: '#c92a2a', ink: '#ffffff', fonce: '#8f2020' },
+    /* Encre noire : le blanc sur cet orange ne contraste qu'à 3,2 pour 1. */
+    { id: 'orange',    nom: 'Orange',    fill: '#e2711d', ink: '#000000', fonce: '#94510f' },
+    { id: 'jaune',     nom: 'Jaune',     fill: '#f5c518', ink: '#000000', fonce: '#8a6500' },
+    { id: 'vert',      nom: 'Vert',      fill: '#1f7a3d', ink: '#ffffff', fonce: '#17592d' },
+    { id: 'turquoise', nom: 'Turquoise', fill: '#0f8b8d', ink: '#ffffff', fonce: '#0a5c5e' },
+    { id: 'bleu',      nom: 'Bleu',      fill: '#2a6fd4', ink: '#ffffff', fonce: '#1a4f85' },
+    { id: 'violet',    nom: 'Violet',    fill: '#7b4fc0', ink: '#ffffff', fonce: '#5a3487' },
+    { id: 'rose',      nom: 'Rose',      fill: '#c2528a', ink: '#ffffff', fonce: '#7d2f58' },
+    { id: 'marron',    nom: 'Marron',    fill: '#8a5a2b', ink: '#ffffff', fonce: '#5f3c1a' },
+    { id: 'gris',      nom: 'Gris',      fill: '#dcdcdc', ink: '#000000', fonce: '#3a3a3a' }
   ];
 
   function couleur(id) {
@@ -160,6 +197,17 @@
   function couleurNormalisee(id) {
     if (COULEURS_ANCIENNES[id]) id = COULEURS_ANCIENNES[id];
     return couleur(id) ? id : '';
+  }
+
+  /* Couleur d'un jour sur ce support : la teinte choisie dans la palette,
+     sinon celle de départ (DAYS), qui n'a pas bougé d'un ton. `fill` est le
+     fond, `ink` s'écrit sur du blanc, `sur` s'écrit sur le fond. */
+  function dayColor(doc, index) {
+    var jour = DAYS[index] || DAYS[0];
+    var c = couleur((doc.dayColors || [])[index]);
+    return c
+      ? { fill: c.fill, ink: c.fonce, sur: c.ink }
+      : { fill: jour.fill, ink: jour.ink, sur: '#000000' };
   }
 
   function daysInMonth(year, month) {
@@ -532,6 +580,9 @@
     DAYS: DAYS,
     hexToRgb: hexToRgb,
     weekSlots: weekSlots,
+    weekOffset: weekOffset,
+    weekPlace: weekPlace,
+    dayColor: dayColor,
     MONTHS: MONTHS,
     dayLabel: dayLabel,
     dayShort: dayShort,

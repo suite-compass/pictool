@@ -297,7 +297,7 @@
           id: 'activite',
           nom: 'Carte d’activité',
           detail: '4 cartes identiques — A4 portrait',
-          reglages: cartes({ cols: 2, lignes: 2, repete: true, bandeau: 'red' }),
+          reglages: cartes({ cols: 2, lignes: 2, repete: true, bandeau: 'rouge' }),
           contenu: [{ label: 'piscine' }]
         },
 

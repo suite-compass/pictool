@@ -154,12 +154,9 @@
   function repere(doc, i) {
     var position = (i + 1) + ' sur ' + doc.steps.length;
     if (doc.kind === 'week') {
-      var total = Layout.weekSlots(doc);
-      var rang = i % total;
-      var matin = rang < doc.rowsMorning;
-      var numero = matin ? rang + 1 : rang - doc.rowsMorning + 1;
-      return Layout.dayLabel(Math.floor(i / total)) + (matin ? ' matin' : ' après-midi')
-        + ((matin ? doc.rowsMorning : doc.rowsAfternoon) > 1 ? ' · ' + numero : '');
+      var p = Layout.weekPlace(doc, i);
+      if (p) return Layout.dayLabel(p.jour) + (p.matin ? ' matin' : ' après-midi')
+        + (p.total > 1 ? ' · ' + (p.rang + 1) : '');
     }
     if (doc.kind === 'month') return (i + 1) + ' ' + Layout.MONTHS[doc.month - 1].toLowerCase();
     if (doc.kind === 'cards') return doc.repeat ? 'Toutes les cartes' : 'Carte ' + position;
@@ -290,6 +287,8 @@
       rangee.addEventListener('click', function (ev) {
         var b = ev.target.closest('.pastille');
         if (!b) return;
+        /* La couleur d'un jour s'applique au jour choisi juste au-dessus. */
+        if (champ === 'dayColors') { Store.setDayColor(jourChoisi, b.dataset.valeur); return; }
         var patch = {};
         patch[champ] = b.dataset.valeur;
         Store.patch(patch);
@@ -298,11 +297,135 @@
   }
 
   function syncPastilles(doc) {
+    syncJours(doc);
     document.querySelectorAll('.pastilles[data-couleur]').forEach(function (rangee) {
-      var valeur = String(doc[rangee.dataset.couleur] || (rangee.dataset.couleur === 'band' ? 'none' : ''));
+      var champ = rangee.dataset.couleur;
+      var valeur = champ === 'dayColors' ? (doc.dayColors || [])[jourChoisi] : doc[champ];
+      valeur = String(valeur || (champ === 'band' ? 'none' : ''));
       rangee.querySelectorAll('.pastille').forEach(function (b) {
         b.setAttribute('aria-checked', b.dataset.valeur === valeur ? 'true' : 'false');
       });
+    });
+  }
+
+  /* ─────────────── couleur des jours ───────────────
+     Un seul réglage pour le planning, le calendrier et la pastille du jour
+     des cartes : c'est le même code couleur partout. */
+
+  var jourChoisi = 0;
+
+  function construireJours() {
+    Layout.DAYS.forEach(function (jour, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'jour';
+      b.dataset.jour = i;
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-label', Layout.dayLabel(i));
+      b.title = Layout.dayLabel(i);
+      b.textContent = Layout.dayLabel(i).slice(0, 2);
+      $('choix-jour').appendChild(b);
+    });
+    $('choix-jour').addEventListener('click', function (ev) {
+      var b = ev.target.closest('.jour');
+      if (!b) return;
+      jourChoisi = parseInt(b.dataset.jour, 10);
+      syncPastilles(Store.get());
+    });
+    $('btn-jours-depart').addEventListener('click', function () { Store.setDayColor(); });
+  }
+
+  function syncJours(doc) {
+    var cartes = doc.kind === 'cards';
+    $('opt-jours').hidden = !doc.dayColors || (cartes && !doc.showDay);
+    if ($('opt-jours').hidden) return;
+
+    /* Une planche de cartes n'affiche qu'un jour, un planning en montre cinq
+       à sept : on ne propose que les jours visibles sur la feuille. */
+    var visibles = doc.kind === 'week' ? doc.dayCount : 7;
+    if (cartes) jourChoisi = doc.dayIndex;
+    else if (jourChoisi >= visibles) jourChoisi = 0;
+
+    $('choix-jour').querySelectorAll('.jour').forEach(function (b, i) {
+      var teinte = Layout.dayColor(doc, i);
+      b.style.setProperty('--jour-fond', teinte.fill);
+      b.style.setProperty('--jour-encre', teinte.sur);
+      b.hidden = cartes ? i !== doc.dayIndex : i >= visibles;
+      b.setAttribute('aria-checked', i === jourChoisi ? 'true' : 'false');
+    });
+    $('btn-jours-depart').hidden = !doc.dayColors.some(Boolean);
+  }
+
+  /* ─────────────── activités par demi-journée ───────────────
+     Une ligne par jour, plus une première ligne qui règle toute la semaine
+     d'un coup. */
+
+  var DEMIS = { rowsMorning: 'matin', rowsAfternoon: 'après-midi' };
+
+  function construireSemaine() {
+    for (var jour = -1; jour < 7; jour++) {
+      var ligne = document.createElement('tr');
+      var tete = document.createElement('th');
+      var nom = document.createElement('span');
+      tete.scope = 'row';
+      nom.textContent = jour < 0 ? 'Tous' : Layout.dayLabel(jour);
+      tete.appendChild(nom);
+      ligne.appendChild(tete);
+      if (jour < 0) ligne.className = 'semaine-tous';
+
+      Object.keys(DEMIS).forEach(function (champ) {
+        var choix = document.createElement('select');
+        choix.className = 'select';
+        choix.dataset.demi = champ;
+        choix.dataset.jour = jour;
+        choix.setAttribute('aria-label', 'Nombre d’activités, '
+          + (jour < 0 ? 'tous les jours' : Layout.dayLabel(jour)) + ' ' + DEMIS[champ]);
+        /* « – » : les jours diffèrent. Ce n'est pas un choix, juste un état. */
+        if (jour < 0) choix.add(new Option('–', '', false, false));
+        for (var n = 0; n <= 3; n++) choix.add(new Option(String(n), String(n)));
+        if (jour < 0) choix.options[0].disabled = choix.options[0].hidden = true;
+
+        var cellule = document.createElement('td');
+        cellule.appendChild(choix);
+        ligne.appendChild(cellule);
+      });
+      $('semaine-activites').appendChild(ligne);
+    }
+
+    $('semaine-activites').addEventListener('change', function (ev) {
+      var champ = ev.target.dataset.demi;
+      var jour = parseInt(ev.target.dataset.jour, 10);
+      var n = parseInt(ev.target.value, 10);
+      var patch = {};
+      patch[champ] = Store.get()[champ].map(function (avant, j) {
+        return jour < 0 || j === jour ? n : avant;
+      });
+      changerSemaine(patch);
+    });
+  }
+
+  function syncSemaine(doc) {
+    if (doc.kind !== 'week') return;
+    $('semaine-activites').querySelectorAll('tr').forEach(function (ligne, i) {
+      var jour = i - 1;
+      ligne.hidden = jour >= doc.dayCount;
+      if (jour >= 0) ligne.style.setProperty('--jour-fond', Layout.dayColor(doc, jour).fill);
+      ligne.querySelectorAll('select').forEach(function (choix) {
+        var valeurs = doc[choix.dataset.demi].slice(0, doc.dayCount);
+        var pareil = valeurs.every(function (v) { return v === valeurs[0]; });
+        choix.value = jour >= 0 ? String(valeurs[jour]) : (pareil ? String(valeurs[0]) : '');
+      });
+    });
+  }
+
+  /* Change la grille du planning, sans supprimer une carte remplie à l'insu
+     de l'utilisateur, et sans perdre de vue la carte qu'il avait choisie. */
+  function changerSemaine(patch) {
+    proteger(Store.cartesRetirees(patch).some(remplie), function () {
+      var choisie = Store.get().steps[Editor.getSelected()];
+      Store.setWeek(patch);
+      syncControls(Store.get());
+      Editor.select(Math.max(0, Store.get().steps.indexOf(choisie)));
     });
   }
 
@@ -357,6 +480,8 @@
     });
     $('proteger').addEventListener('close', function () { $('copie-info').hidden = true; });
     construirePastilles();
+    construireJours();
+    construireSemaine();
     document.querySelectorAll('.seg[data-opt]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var opt = btn.dataset.opt;
@@ -445,18 +570,12 @@
       Store.patch({ dayIndex: parseInt(el.cardsDay.value, 10) || 0 });
     });
 
-    /* Réglages de grille du planning : ils redimensionnent la semaine. */
+    /* Nombre de jours affichés du planning. */
     document.querySelectorAll('.seg[data-week]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var patch = {};
         patch[btn.dataset.week] = parseInt(btn.dataset.value, 10);
-        var doc = Store.get(), grid = Object.assign({}, doc, patch);
-        var slots = doc.rowsMorning + doc.rowsAfternoon;
-        var perte = doc.steps.some(function (s, i) {
-          return remplie(s) && (Math.floor(i / slots) >= grid.dayCount ||
-            i % slots >= grid.rowsMorning + grid.rowsAfternoon);
-        });
-        proteger(perte, function () { Store.setWeek(patch); });
+        changerSemaine(patch);
       });
     });
 
@@ -541,6 +660,7 @@
       btn.setAttribute('aria-checked', active ? 'true' : 'false');
     });
     syncPastilles(doc);
+    syncSemaine(doc);
     document.querySelectorAll('.seg[data-grid]').forEach(function (btn) {
       var active = btn.dataset.grid === doc.cardCols + 'x' + doc.cardRows;
       btn.setAttribute('aria-checked', active ? 'true' : 'false');

@@ -676,6 +676,64 @@ body {
   outline-offset: 2px;
 }
 
+/* ───────── Couleur des jours ─────────
+   On touche un jour, puis sa couleur dans les pastilles en dessous. Chaque
+   jour montre déjà la couleur qu'il a. */
+.jours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 8px;     /* détache le jour choisi des teintes proposées */
+}
+.jour {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--jour-fond);
+  color: var(--jour-encre);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.jour[aria-checked="true"] {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ───────── Activités par demi-journée ─────────
+   Un tableau, comme le planning qu'il règle : une ligne par jour, matin et
+   après-midi côte à côte. Toute la semaine se lit d'un coup d'œil. */
+.semaine {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.semaine th {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--ink);
+}
+.semaine thead th {
+  padding: 0 4px 5px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--ink-soft);
+}
+.semaine col:first-child { width: 42%; }
+.semaine tbody th span {
+  display: block;
+  padding: 3px 0 3px 8px;
+  border-left: 5px solid var(--jour-fond, transparent);
+}
+.semaine td { padding: 3px 0 3px 6px; }
+.semaine .select { width: 100%; min-width: 0; padding-inline: 8px 4px; font-size: 16px; }
+.semaine .semaine-tous th, .semaine .semaine-tous td { padding-bottom: 9px; }
+
 /* Sur un écran étroit, ces boutons devenaient des bandes de 30 px en corps
    12,5 : trop petits pour le doigt et pour l'œil.
    `flex-basis` et non `min-width` : le texte ne se coupe pas
@@ -1081,6 +1139,9 @@ body {
   color: #4a545e;
 }
 .sheet-subtitle:empty { display: none; }
+/* La consigne prend la même encre que le titre : en gris, elle se perdait
+   sur un encadré bleu ou violet. */
+.sheet[data-titrecouleur="true"] .sheet-subtitle { color: inherit; }
 
 .sheet-grid {
   flex: 1 1 auto;
@@ -1099,24 +1160,42 @@ body {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   column-gap: calc(2 * var(--mm));
-  row-gap: calc(1.6 * var(--mm));
 }
 
+/* Un jour : son nom, sa matinée, le repas, son après-midi. La marge de
+   1,6 mm se compte depuis le bord extérieur, trait compris. */
 .week-col {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1.6 * var(--mm));
+  min-width: 0;
+  min-height: 0;
+  padding: calc(.9 * var(--mm));
   background: var(--day-fill);
   border: calc(.7 * var(--mm)) solid #000;
   border-radius: calc(2 * var(--mm));
 }
 
+/* Une demi-journée. `--poids` est le nombre d'activités de la plus remplie
+   de la semaine : toutes prennent sa hauteur, et la ligne « repas » reste
+   droite d'un jour à l'autre. La base réserve les écarts entre ses cartes,
+   le reste se partage au prorata : même calcul que dans type-week.js. */
+.week-demi {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1.6 * var(--mm));
+  min-height: 0;
+  flex: var(--poids) 1 calc((var(--poids) - 1) * 1.6 * var(--mm));
+}
+
 .week-head,
 .week-meal {
-  position: relative;
-  z-index: 1;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0 calc(1.6 * var(--mm));
   background: #fff;
   border: calc(.7 * var(--mm)) solid #000;
   font-weight: 700;
@@ -1128,20 +1207,18 @@ body {
   border-radius: calc(1.6 * var(--mm));
   color: var(--day-ink);
   font-size: calc(var(--title-pt) * 0.352778 * var(--mm) * .8);
-  margin-top: calc(1.6 * var(--mm));
-  margin-bottom: 0;
+  height: calc(var(--head-h) * var(--mm));
 }
 
 .week-meal {
+  height: calc(var(--meal-h) * var(--mm));
   border-radius: 999px;
   color: #000;
   font-size: calc(var(--label-pt, 14) * 0.352778 * var(--mm) * 1.1);
 }
 
 .sheet-week .cell {
-  position: relative;
-  z-index: 1;
-  margin: 0 calc(1.6 * var(--mm));
+  flex: 1 1 0;
   border-radius: calc(1.6 * var(--mm));
   padding: calc(1.6 * var(--mm));
   background: #fff;
@@ -1276,7 +1353,7 @@ body {
   border: calc(.4 * var(--mm)) solid #000;
   border-radius: calc(1.2 * var(--mm));
   background: var(--day-fill, #fff);
-  color: #000;
+  color: var(--day-sur, #000);
   font-size: calc(9 * 0.352778 * var(--mm));
   font-weight: 700;
   line-height: 1;

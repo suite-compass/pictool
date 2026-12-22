@@ -3,6 +3,8 @@
   'use strict';
 
   var STORAGE_KEY = 'pictool.support.courant';
+  var CLE_JOURS = 'pictool.jours';   // couleurs des jours, d'un support à l'autre
+  var JOURS = 7;
   var MAX_STEPS = 16;          // étapes d'un séquentiel
   /* Les supports en grille (planning, calendrier, TLA) dépassent largement
      16 cases : un mois en compte 31, un TLA jusqu'à 48. Sans ce second
@@ -26,12 +28,43 @@
              time: '', category: '' };
   }
 
+  /* Nombre d'activités par demi-journée, un nombre par jour. `valeur` peut
+     être un seul nombre, qui vaut alors pour toute la semaine : c'est ainsi
+     que les supports enregistrés avant la version 13 le notaient. */
+  function parJour(valeur, defaut) {
+    var out = [];
+    for (var j = 0; j < JOURS; j++) {
+      out.push(clampInt(Array.isArray(valeur) ? valeur[j] : valeur, 0, 4,
+        Array.isArray(defaut) ? defaut[j] : defaut));
+    }
+    return out;
+  }
+
+  /* Couleur de chaque jour : une teinte de la palette, ou '' pour garder
+     celle de départ. */
+  function couleursJours(valeurs) {
+    var out = [];
+    for (var j = 0; j < JOURS; j++) {
+      out.push(Layout.couleurNormalisee(Array.isArray(valeurs) ? valeurs[j] : ''));
+    }
+    return out;
+  }
+
+  /* Le code couleur des jours est celui d'un lieu, pas d'un support : on le
+     règle une fois, les supports suivants le reprennent. */
+  function joursMemorises() {
+    var lus = null;
+    try { lus = JSON.parse(localStorage.getItem(CLE_JOURS)); } catch (err) { lus = null; }
+    return couleursJours(lus);
+  }
+
   /* Champs propres au planning hebdomadaire. */
   function weekDefaults() {
     return {
       dayCount: 5,
-      rowsMorning: 1,
-      rowsAfternoon: 2,
+      rowsMorning: parJour(1),
+      rowsAfternoon: parJour(2),
+      dayColors: joursMemorises(),
       showMeal: true,
       mealLabel: 'REPAS',
       mealPictoId: null,
@@ -72,8 +105,9 @@
   }
 
   /* Planning hebdomadaire : les cartes d'activité sont rangées à plat dans
-     `steps`, indexées jour × créneau, ce qui permet de réutiliser tel quel
-     tout l'outillage d'édition du séquentiel. */
+     `steps`, jour après jour, ce qui permet de réutiliser tel quel tout
+     l'outillage d'édition du séquentiel. Layout.weekPlace() dit à quel jour
+     et à quelle demi-journée appartient une carte. */
   function weekSupport() {
     var doc = {
       version: 1,
@@ -93,7 +127,7 @@
     var extra = weekDefaults();
     Object.keys(extra).forEach(function (k) { doc[k] = extra[k]; });
 
-    var total = doc.dayCount * (doc.rowsMorning + doc.rowsAfternoon);
+    var total = Layout.weekOffset(doc, doc.dayCount);
     for (var i = 0; i < total; i++) doc.steps.push(makeStep());
     return doc;
   }
@@ -116,6 +150,7 @@
       borders: true,
       nocolor: false,
       photo: null,
+      dayColors: joursMemorises(),
       year: now.getFullYear(),
       month: now.getMonth() + 1,
       steps: []
@@ -146,11 +181,12 @@
       cardCols: 2,
       cardRows: 2,
       repeat: true,          // le même pictogramme sur toutes les cartes
-      band: 'none',          // none | red | grey | green
+      band: 'none',          // none, ou une teinte de Layout.PALETTE
       showNumbers: false,
       showTime: false,
       showDay: false,
       dayIndex: 0,
+      dayColors: joursMemorises(),
       steps: []
     };
     fitCardSteps(doc);
@@ -218,23 +254,39 @@
     if (doc.steps.length > n) doc.steps.length = n;
   }
 
-  /* Redimensionne `steps` en conservant le contenu déjà saisi. */
-  function reshapeWeek(doc, dayCount, rowsMorning, rowsAfternoon) {
-    var oldSlots = doc.rowsMorning + doc.rowsAfternoon;
-    var newSlots = rowsMorning + rowsAfternoon;
-    var next = [];
+  /* Réglages de grille demandés, complétés par ceux du planning en cours. */
+  function formeSemaine(doc, patch) {
+    return {
+      dayCount: clampInt(patch.dayCount, 1, JOURS, doc.dayCount),
+      rowsMorning: parJour(patch.rowsMorning, doc.rowsMorning),
+      rowsAfternoon: parJour(patch.rowsAfternoon, doc.rowsAfternoon)
+    };
+  }
 
-    for (var d = 0; d < dayCount; d++) {
-      for (var s = 0; s < newSlots; s++) {
-        var kept = null;
-        if (d < doc.dayCount && s < oldSlots) kept = doc.steps[d * oldSlots + s];
-        next.push(kept || makeStep());
+  /* Les cartes du planning redistribuées dans une autre grille. Chaque
+     demi-journée garde les siennes : ajouter une activité le matin ne fait
+     pas glisser celles de l'après-midi. */
+  function redistribuer(doc, forme) {
+    var next = [];
+    function demi(jour, combien, avant, debut) {
+      for (var s = 0; s < combien; s++) {
+        var gardee = jour < doc.dayCount && s < avant ? doc.steps[debut + s] : null;
+        next.push(gardee || makeStep());
       }
     }
-    doc.dayCount = dayCount;
-    doc.rowsMorning = rowsMorning;
-    doc.rowsAfternoon = rowsAfternoon;
-    doc.steps = next;
+    for (var j = 0; j < forme.dayCount; j++) {
+      var debut = Layout.weekOffset(doc, j);
+      demi(j, forme.rowsMorning[j], doc.rowsMorning[j], debut);
+      demi(j, forme.rowsAfternoon[j], doc.rowsAfternoon[j], debut + doc.rowsMorning[j]);
+    }
+    return next;
+  }
+
+  /* Cartes que ces réglages feraient disparaître : l'interface demande avant
+     d'en supprimer une qui est remplie. */
+  function cartesRetirees(patch) {
+    var gardees = redistribuer(state, formeSemaine(state, patch));
+    return state.steps.filter(function (s) { return gardees.indexOf(s) < 0; });
   }
 
   /* Complète un document venant du disque avec les valeurs par défaut,
@@ -271,6 +323,9 @@
     /* Couleur de l'encadré du titre : une teinte de la palette, ou rien.
        Commune aux cinq types de support. */
     base.titleColor = Layout.couleurNormalisee(base.titleColor);
+    /* Couleurs des jours : celles du fichier, jamais celles mémorisées ici.
+       Un support ancien n'en porte pas et garde ses couleurs de départ. */
+    if (base.dayColors) base.dayColors = couleursJours(raw.dayColors);
 
     if (base.kind === 'tla') {
       base.tlaCols = clampInt(base.tlaCols, 2, 8, 6);
@@ -305,15 +360,12 @@
     }
 
     if (base.kind === 'week') {
-      base.dayCount = clampInt(base.dayCount, 1, 7, 5);
-      base.rowsMorning = clampInt(base.rowsMorning, 0, 4, 1);
-      base.rowsAfternoon = clampInt(base.rowsAfternoon, 0, 4, 2);
-      if (base.rowsMorning + base.rowsAfternoon < 1) base.rowsAfternoon = 1;
+      base.dayCount = clampInt(base.dayCount, 1, JOURS, 5);
+      base.rowsMorning = parJour(base.rowsMorning, 1);
+      base.rowsAfternoon = parJour(base.rowsAfternoon, 2);
+      if (Layout.weekOffset(base, base.dayCount) < 1) base.rowsAfternoon = parJour(1);
       /* On refabrique la grille à la bonne taille sans perdre les cartes. */
-      var copy = { steps: base.steps, dayCount: base.dayCount,
-                   rowsMorning: base.rowsMorning, rowsAfternoon: base.rowsAfternoon };
-      reshapeWeek(copy, base.dayCount, base.rowsMorning, base.rowsAfternoon);
-      base.steps = copy.steps;
+      base.steps = redistribuer(base, base);
       return base;
     }
 
@@ -399,8 +451,10 @@
       font: state.font,
       nocolor: state.nocolor
     };
+    var jours = state.dayColors;
     state = defaults(kind);
     Object.keys(keep).forEach(function (k) { state[k] = keep[k]; });
+    if (jours && state.dayColors) state.dayColors = jours;
     /* Le calendrier porte le nom du mois : on ne garde pas l'ancien titre. */
     if (state.kind === 'month') state.title = Layout.monthTitle(state.year, state.month);
     commit();
@@ -415,16 +469,27 @@
     commit();
   }
 
-  /* Réglages de grille du planning : le contenu déjà saisi est conservé. */
+  /* Réglages de grille du planning : le contenu déjà saisi est conservé.
+     `rowsMorning` et `rowsAfternoon` acceptent un nombre, pour toute la
+     semaine, ou un tableau d'un nombre par jour. */
   function setWeek(patch) {
-    var dayCount = clampInt(patch.dayCount, 1, 7, state.dayCount);
-    var morning = clampInt(patch.rowsMorning, 0, 4, state.rowsMorning);
-    var afternoon = clampInt(patch.rowsAfternoon, 0, 4, state.rowsAfternoon);
-    if (morning + afternoon < 1) {
-      notifyError('Le planning doit comporter au moins un créneau.');
+    var forme = formeSemaine(state, patch);
+    if (Layout.weekOffset(forme, forme.dayCount) < 1) {
+      notifyError('Le planning doit comporter au moins une activité.');
       return;
     }
-    reshapeWeek(state, dayCount, morning, afternoon);
+    state.steps = redistribuer(state, forme);
+    Object.keys(forme).forEach(function (k) { state[k] = forme[k]; });
+    commit();
+  }
+
+  /* Couleur d'un jour ; sans argument, tous reprennent celle de départ. */
+  function setDayColor(jour, id) {
+    if (!state.dayColors) return;
+    var couleurs = couleursJours(typeof jour === 'number' ? state.dayColors : null);
+    if (typeof jour === 'number') couleurs[jour] = Layout.couleurNormalisee(id);
+    state.dayColors = couleurs;
+    try { localStorage.setItem(CLE_JOURS, JSON.stringify(couleurs)); } catch (err) { /* mémoire pleine */ }
     commit();
   }
 
@@ -596,6 +661,8 @@
     patch: patch,
     setKind: setKind,
     setWeek: setWeek,
+    cartesRetirees: cartesRetirees,
+    setDayColor: setDayColor,
     setMonth: setMonth,
     setCards: setCards,
     setTla: setTla,

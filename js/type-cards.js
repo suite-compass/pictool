@@ -186,6 +186,12 @@
       ? 'rgba(255, 255, 255, .72)' : 'rgba(0, 0, 0, .45)');
   }
 
+  function peindrePastille(el, doc) {
+    var jour = Layout.dayColor(doc, doc.dayIndex);
+    el.style.setProperty('--day-fill', jour.fill);
+    el.style.setProperty('--day-sur', jour.sur);
+  }
+
   function decorate(cell, doc, step) {
     var parts = ensureParts(cell);
     cell.dataset.band = doc.band;
@@ -193,8 +199,7 @@
     cell.dataset.day = String(!!doc.showDay);
     cell.dataset.time = String(!!doc.showTime);
 
-    var day = Layout.DAYS[doc.dayIndex] || Layout.DAYS[0];
-    cell.style.setProperty('--day-fill', day.fill);
+    peindrePastille(cell, doc);
     parts.day.textContent = Layout.dayShort(doc.dayIndex);
 
     if (document.activeElement !== parts.time) {
@@ -266,8 +271,7 @@
     p.number.hidden = !doc.showNumbers;
     p.number.textContent = String(number);
 
-    var day = Layout.DAYS[doc.dayIndex] || Layout.DAYS[0];
-    echo.style.setProperty('--day-fill', day.fill);
+    peindrePastille(echo, doc);
     echo._cardParts.day.textContent = Layout.dayShort(doc.dayIndex);
     echo._cardParts.time.textContent = step.time || '';
 
@@ -391,12 +395,16 @@
       pdf.setDrawColor(0, 0, 0);
       pdf.setLineWidth(BORDER_W);
       pdf.roundedRect(x, y, g.cardW, g.cardH, RADIUS, RADIUS, 'S');
-      if (g.bandH) {
-        pdf.line(x, y + g.cardH - g.bandH, x + g.cardW, y + g.cardH - g.bandH);
-      }
+    }
+    /* Appelé après l'image, dont le fond blanc couperait le trait. */
+    function traitBandeau() {
+      if (!doc.borders || !g.bandH) return;
+      pdf.setDrawColor(0, 0, 0);
+      pdf.setLineWidth(BORDER_W);
+      pdf.line(x, y + g.cardH - g.bandH, x + g.cardW, y + g.cardH - g.bandH);
     }
 
-    if (!step) return;
+    if (!step) { traitBandeau(); return; }
 
     /* bande haute */
     if (g.topH) {
@@ -417,6 +425,7 @@
           x + PAD + (boxW - iw) / 2, y + PAD + g.topH + (imgH - ih) / 2, iw, ih);
       } catch (err) { /* image illisible : la carte reste vide */ }
     }
+    traitBandeau();
 
     /* texte : dans le bandeau, ou sous l'image */
     var text = doc.uppercase ? (step.label || '').toUpperCase() : (step.label || '');
@@ -464,8 +473,9 @@
   }
 
   function drawDayChip(pdf, doc, x, y, g) {
-    var day = Layout.DAYS[doc.dayIndex] || Layout.DAYS[0];
-    var fill = Layout.hexToRgb(day.fill);
+    var jour = Layout.dayColor(doc, doc.dayIndex);
+    var fill = Layout.hexToRgb(jour.fill);
+    var sur = Layout.hexToRgb(jour.sur);
     var cx = x + g.cardW - PAD - CHIP_W;
     var cy = y + PAD + (g.topH - CHIP_H) / 2;
 
@@ -476,7 +486,7 @@
 
     pdf.setFont(Layout.pdfFontName(), 'bold');
     pdf.setFontSize(9);
-    pdf.setTextColor(0, 0, 0);
+    pdf.setTextColor(sur[0], sur[1], sur[2]);
     pdf.text(Layout.dayShort(doc.dayIndex), cx + CHIP_W / 2, cy + CHIP_H / 2,
       { align: 'center', baseline: 'middle' });
   }

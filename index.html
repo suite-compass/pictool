@@ -16,7 +16,7 @@
      Il porte le même numéro sur la feuille de style et sur tous les scripts,
      en bas de page : à incrémenter partout d'un coup à chaque mise en ligne,
      comme dans Com'On. -->
-<link rel="stylesheet" href="css/app.css?v=11">
+<link rel="stylesheet" href="css/app.css?v=13">
 <link rel="stylesheet" href="suite.css?v=1">
 </head>
 <body data-view="stage" class="en-accueil">
@@ -554,23 +554,13 @@
       </div>
 
       <div class="opt">
-        <span class="opt-label">Activités le matin</span>
-        <div class="segmented" role="radiogroup" aria-label="Activités le matin">
-          <button class="seg" type="button" data-week="rowsMorning" data-value="0" role="radio">0</button>
-          <button class="seg" type="button" data-week="rowsMorning" data-value="1" role="radio">1</button>
-          <button class="seg" type="button" data-week="rowsMorning" data-value="2" role="radio">2</button>
-          <button class="seg" type="button" data-week="rowsMorning" data-value="3" role="radio">3</button>
-        </div>
-      </div>
-
-      <div class="opt">
-        <span class="opt-label">Activités l'après-midi</span>
-        <div class="segmented" role="radiogroup" aria-label="Activités l'après-midi">
-          <button class="seg" type="button" data-week="rowsAfternoon" data-value="0" role="radio">0</button>
-          <button class="seg" type="button" data-week="rowsAfternoon" data-value="1" role="radio">1</button>
-          <button class="seg" type="button" data-week="rowsAfternoon" data-value="2" role="radio">2</button>
-          <button class="seg" type="button" data-week="rowsAfternoon" data-value="3" role="radio">3</button>
-        </div>
+        <span class="opt-label" id="titre-semaine">Nombre d'activités</span>
+        <!-- Une ligne par jour, fabriquée par app.js depuis Layout.DAYS. -->
+        <table class="semaine" aria-labelledby="titre-semaine">
+          <colgroup><col><col><col></colgroup>
+          <thead><tr><td></td><th scope="col">Matin</th><th scope="col">Après-midi</th></tr></thead>
+          <tbody id="semaine-activites"></tbody>
+        </table>
       </div>
 
       <div class="opt opt-checks">
@@ -680,6 +670,18 @@
       </span>
     </div>
 
+    <!-- Planning, calendrier et cartes portant la pastille du jour. -->
+    <div class="opt" id="opt-jours" hidden>
+      <span class="opt-label">Couleur des jours</span>
+      <div class="jours" id="choix-jour" role="radiogroup" aria-label="Jour à colorer"></div>
+      <div class="pastilles" data-couleur="dayColors"
+           role="radiogroup" aria-label="Couleur du jour choisi"></div>
+      <span class="opt-hint">
+        Touchez un jour, puis sa couleur. Vos prochains supports la reprendront.
+      </span>
+      <button id="btn-jours-depart" class="btn" type="button"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-retour"></use></svg>Couleurs de départ</button>
+    </div>
+
     <div class="opt opt-checks">
       <label class="check">
         <input id="opt-uppercase" type="checkbox">
@@ -750,18 +752,18 @@
 <!-- Même numéro de version que la feuille de style, en haut de page : il est
      à incrémenter partout d'un coup à chaque mise en ligne. -->
 <script src="lib/jspdf.umd.min.js"></script>
-<script src="js/layout.js?v=11"></script>
-<script src="js/fonts.js?v=11"></script>
-<script src="js/exemples.js?v=11"></script>
-<script src="js/type-cards.js?v=11"></script>
-<script src="js/type-tla.js?v=11"></script>
-<script src="js/type-week.js?v=11"></script>
-<script src="js/type-month.js?v=11"></script>
-<script src="js/arasaac.js?v=11"></script>
-<script src="js/store.js?v=11"></script>
-<script src="js/editor.js?v=11"></script>
-<script src="js/pdfexport.js?v=11"></script>
-<script src="js/app.js?v=12"></script>
+<script src="js/layout.js?v=13"></script>
+<script src="js/fonts.js?v=13"></script>
+<script src="js/exemples.js?v=13"></script>
+<script src="js/type-cards.js?v=13"></script>
+<script src="js/type-tla.js?v=13"></script>
+<script src="js/type-week.js?v=13"></script>
+<script src="js/type-month.js?v=13"></script>
+<script src="js/arasaac.js?v=13"></script>
+<script src="js/store.js?v=13"></script>
+<script src="js/editor.js?v=13"></script>
+<script src="js/pdfexport.js?v=13"></script>
+<script src="js/app.js?v=13"></script>
 <script>
 (function () {
   const panel = document.getElementById('suite-about');

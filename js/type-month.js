@@ -27,7 +27,7 @@
 
     grid.className = 'sheet-month';
 
-    var shape = ['month', doc.year, doc.month].join('|');
+    var shape = ['month', doc.year, doc.month, doc.dayColors].join('|');
     ctx.rebuildIfNeeded(shape, function () { build(doc, ctx, g); });
 
     grid.style.setProperty('--head-h', HEAD_H);
@@ -59,7 +59,7 @@
       head.className = 'month-head';
       head.style.gridColumn = String(j + 1);
       head.style.gridRow = '1';
-      head.style.setProperty('--day-ink', Layout.DAYS[j].ink);
+      head.style.setProperty('--day-ink', Layout.dayColor(doc, j).ink);
       head.textContent = Layout.dayLabel(j);
       grid.appendChild(head);
     }
@@ -124,8 +124,14 @@
     var pt = Layout.TEXT_PT[doc.textSize] || Layout.TEXT_PT.s;
     var g = geometry(doc);
 
-    /* en-tête : photo à gauche, titre du mois centré */
-    var headH = Math.max(doc.photo ? PHOTO_H : 0, pt.title * 0.352778 * 1.3);
+    /* en-tête : photo à gauche, titre du mois centré, consigne en dessous.
+       Une couleur de titre ajoute la même marge intérieure qu'à l'écran. */
+    var head = {
+      ligne: Math.max(doc.photo ? PHOTO_H : 0, pt.title * 0.352778 * 1.3),
+      sous: doc.subtitle ? pt.subtitle * 0.352778 * 1.3 : 0,
+      marge: Layout.couleur(doc.titleColor) ? 2.5 : 0
+    };
+    var headH = head.ligne + head.sous + 2 * head.marge;
     var headSpace = headH + 5;
 
     var footerH = PdfExport.footerHeight(pdf, bodyW);
@@ -150,13 +156,13 @@
     }
     if (onProgress) onProgress(doc.steps.length, doc.steps.length);
 
-    drawHeader(pdf, doc, W, M, headH, pt);
+    drawHeader(pdf, doc, W, M, head, headH, pt);
 
     /* noms des jours */
     pdf.setFont(Layout.pdfFontName(), 'bold');
     for (var j = 0; j < 7; j++) {
       var hx = M + j * (colW + GAP);
-      var ink = Layout.hexToRgb(Layout.DAYS[j].ink);
+      var ink = Layout.hexToRgb(Layout.dayColor(doc, j).ink);
       var fit = Layout.fitText(Layout.dayLabel(j), colW - 2, HEAD_H - 1, pt.label, true);
       pdf.setFontSize(fit.pt);
       pdf.setTextColor(ink[0], ink[1], ink[2]);
@@ -185,18 +191,19 @@
     return { pdf: pdf, cellW: colW, cellH: rowH, loadErrors: loadErrors };
   }
 
-  function drawHeader(pdf, doc, W, M, headH, pt) {
+  function drawHeader(pdf, doc, W, M, head, headH, pt) {
     /* L'encadré d'abord : la photo et le titre se posent par-dessus. */
     var encre = PdfExport.drawTitleBox(pdf, doc, M, M, W - 2 * M, headH);
+    var haut = M + head.marge;
 
     if (doc.photo) {
       var pw = PHOTO_H * 0.8;
       try {
-        pdf.addImage(doc.photo, 'JPEG', M, M, pw, PHOTO_H);
+        pdf.addImage(doc.photo, 'JPEG', haut, haut, pw, PHOTO_H);
       } catch (err) { /* photo illisible */ }
       pdf.setDrawColor(0, 0, 0);
       pdf.setLineWidth(0.6);
-      pdf.rect(M, M, pw, PHOTO_H, 'S');
+      pdf.rect(haut, haut, pw, PHOTO_H, 'S');
     }
 
     var titre = doc.title || Layout.monthTitle(doc.year, doc.month);
@@ -205,12 +212,13 @@
     /* Framboise par défaut ; l'encre de la couleur choisie l'emporte. */
     if (encre) pdf.setTextColor(encre[0], encre[1], encre[2]);
     else pdf.setTextColor(167, 58, 100);     // framboise Cognacq-Jay
-    pdf.text(titre, W / 2, M + headH / 2, { align: 'center', baseline: 'middle' });
+    pdf.text(titre, W / 2, haut + head.ligne / 2, { align: 'center', baseline: 'middle' });
 
     if (doc.subtitle) {
       pdf.setFontSize(pt.subtitle);
-      pdf.setTextColor(0, 0, 0);
-      pdf.text(doc.subtitle, W / 2, M + headH + 2, { align: 'center', baseline: 'middle' });
+      if (!encre) pdf.setTextColor(0, 0, 0);
+      pdf.text(doc.subtitle, W / 2, haut + head.ligne + head.sous / 2,
+        { align: 'center', baseline: 'middle' });
     }
   }
 

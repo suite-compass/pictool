@@ -1,138 +1,115 @@
 /* type-week.js — planning hebdomadaire.
-   Une colonne par jour, avec son code couleur ; les cartes d'activité sont
-   rangées à plat dans doc.steps (jour × créneau), ce qui permet de réutiliser
-   l'édition du séquentiel. Une ligne « repas » sépare matin et après-midi. */
+   Une colonne par jour, avec son code couleur. Chaque demi-journée porte son
+   propre nombre d'activités : deux le lundi matin, trois le mardi matin.
+
+   Les demi-journées gardent la même hauteur d'un jour à l'autre, celle qu'il
+   faut à la plus remplie : la ligne « repas » reste ainsi droite sur toute la
+   semaine, et une matinée à une seule activité lui donne toute la place.
+
+   Les cartes sont rangées à plat dans doc.steps (voir Layout.weekPlace), ce
+   qui permet de réutiliser l'édition du séquentiel. */
 (function (global) {
   'use strict';
 
   var COL_GAP = 2;        // écart entre colonnes, en mm
-  var PAD = 1.6;          // marge de la colonne autour de ses cartes
+  var PAD = 1.6;          // marge de la colonne, et écart entre ses cartes
   var HEAD_H = 13;        // bandeau du nom du jour
   var MEAL_H = 10;        // ligne « repas »
   var BORDER_W = 0.7;
   var CARD_PAD = 1.6;
-  var PHOTO_H = 18;       // hauteur de la photo du jeune, en en-tête
+  var PHOTO_H = 18;       // hauteur de la photo, en en-tête
+  var MM_PER_PT = 0.352778;
 
-  function slots(doc) { return Layout.weekSlots(doc); }
-  function stepIndex(doc, day, slot) { return day * slots(doc) + slot; }
+  /* Nombre d'activités de la demi-journée la plus remplie de la semaine : il
+     fixe la hauteur réservée à toutes les autres. */
+  function plusRemplie(doc, champ) {
+    return Math.max.apply(null, doc[champ].slice(0, doc.dayCount));
+  }
 
   /* ─────────────── aperçu écran ─────────────── */
 
   function renderPreview(doc, ctx) {
     var grid = ctx.grid;
-    var nDays = doc.dayCount;
-    var total = slots(doc);
 
     grid.className = 'sheet-week';
 
-    var shape = ['week', nDays, doc.rowsMorning, doc.rowsAfternoon, doc.showMeal].join('|');
+    var shape = ['week', doc.dayCount, doc.rowsMorning, doc.rowsAfternoon,
+      doc.showMeal, doc.dayColors].join('|');
     ctx.rebuildIfNeeded(shape, function () { build(doc, ctx); });
 
     /* Après la reconstruction, qui remet le style de la grille à zéro. */
-    grid.style.setProperty('--days', nDays);
     grid.style.setProperty('--head-h', HEAD_H);
-    grid.style.setProperty('--meal-h', doc.showMeal ? MEAL_H : 0);
-    grid.style.gridTemplateColumns = 'repeat(' + nDays + ', minmax(0, 1fr))';
-    grid.style.gridTemplateRows = rowTemplate(doc);
+    grid.style.setProperty('--meal-h', MEAL_H);
+    grid.style.gridTemplateColumns = 'repeat(' + doc.dayCount + ', minmax(0, 1fr))';
 
-    /* contenu des cartes */
-    for (var d = 0; d < nDays; d++) {
-      for (var s = 0; s < total; s++) {
-        var index = stepIndex(doc, d, s);
-        var step = doc.steps[index];
-        if (!step || !ctx.cells[index]) continue;
-        ctx.fillCell(ctx.cells[index], step, index, {
-          labelPosition: 'below',
-          number: null,
-          arrow: null,
-          nocolor: doc.nocolor,
-          removable: false
-        });
-      }
+    for (var i = 0; i < doc.steps.length; i++) {
+      if (!ctx.cells[i]) continue;
+      ctx.fillCell(ctx.cells[i], doc.steps[i], i, {
+        labelPosition: 'below',
+        number: null,
+        arrow: null,
+        nocolor: doc.nocolor,
+        removable: false
+      });
     }
 
     sizeTexts(doc, ctx);
   }
 
-  /* La première ligne englobe la marge haute de la colonne, la dernière est
-     une ligne de garde : la grille tient ainsi exactement dans sa hauteur. */
-  function rowTemplate(doc) {
-    var rows = ['calc((var(--head-h) + ' + PAD + ') * var(--mm))'];
-    for (var i = 0; i < doc.rowsMorning; i++) rows.push('minmax(0, 1fr)');
-    if (doc.showMeal) rows.push('calc(var(--meal-h) * var(--mm))');
-    for (var j = 0; j < doc.rowsAfternoon; j++) rows.push('minmax(0, 1fr)');
-    rows.push('calc(' + PAD + ' * var(--mm))');
-    return rows.join(' ');
+  function build(doc, ctx) {
+    var matinMax = plusRemplie(doc, 'rowsMorning');
+    var apremMax = plusRemplie(doc, 'rowsAfternoon');
+
+    for (var d = 0; d < doc.dayCount; d++) {
+      var teinte = Layout.dayColor(doc, d);
+      var debut = Layout.weekOffset(doc, d);
+
+      var colonne = element('week-col');
+      colonne.style.setProperty('--day-fill', teinte.fill);
+      colonne.style.setProperty('--day-ink', teinte.ink);
+      colonne.appendChild(element('week-head', Layout.DAYS[d].nom));
+
+      if (matinMax) colonne.appendChild(demiJournee(ctx, debut, doc.rowsMorning[d], matinMax));
+      if (doc.showMeal) colonne.appendChild(element('week-meal', doc.mealLabel || 'REPAS'));
+      if (apremMax) {
+        colonne.appendChild(demiJournee(ctx, debut + doc.rowsMorning[d], doc.rowsAfternoon[d], apremMax));
+      }
+      ctx.grid.appendChild(colonne);
+    }
   }
 
-  function build(doc, ctx) {
-    var grid = ctx.grid;
-    var nDays = doc.dayCount;
-    var mealRow = doc.rowsMorning + 2;      // 1 = bandeau du jour
-    var total = slots(doc);
+  function element(classe, texte) {
+    var e = document.createElement('div');
+    e.className = classe;
+    if (texte) e.textContent = texte;
+    return e;
+  }
 
-    for (var d = 0; d < nDays; d++) {
-      var day = Layout.DAYS[d];
-
-      var column = document.createElement('div');
-      column.className = 'week-col';
-      column.style.gridColumn = String(d + 1);
-      column.style.gridRow = '1 / -1';
-      column.style.setProperty('--day-fill', day.fill);
-      grid.appendChild(column);
-
-      var head = document.createElement('div');
-      head.className = 'week-head';
-      head.style.gridColumn = String(d + 1);
-      head.style.gridRow = '1';
-      head.style.setProperty('--day-ink', day.ink);
-      head.textContent = day.nom;
-      grid.appendChild(head);
-
-      var row = 2;
-      for (var s = 0; s < total; s++) {
-        if (doc.showMeal && s === doc.rowsMorning) row++;   // saute la ligne repas
-        var cell = ctx.cells[stepIndex(doc, d, s)];
-        if (!cell) continue;
-        cell.style.gridColumn = String(d + 1);
-        cell.style.gridRow = String(row);
-        grid.appendChild(cell);
-        row++;
-      }
-
-      if (doc.showMeal) {
-        var meal = document.createElement('div');
-        meal.className = 'week-meal';
-        meal.style.gridColumn = String(d + 1);
-        meal.style.gridRow = String(mealRow);
-        meal.textContent = doc.mealLabel || 'REPAS';
-        grid.appendChild(meal);
-      }
+  /* `poids` : le nombre d'activités de la demi-journée la plus remplie. La
+     feuille de style en déduit la hauteur, avec le même calcul qu'au PDF. */
+  function demiJournee(ctx, debut, combien, poids) {
+    var zone = element('week-demi');
+    zone.style.setProperty('--poids', poids);
+    for (var s = 0; s < combien; s++) {
+      if (ctx.cells[debut + s]) zone.appendChild(ctx.cells[debut + s]);
     }
+    return zone;
   }
 
   /* Taille des étiquettes : mesurée en millimètres, comme au PDF. */
   function sizeTexts(doc, ctx) {
-    var page = ctx.page;
-    var pxPerMm = ctx.sheet.clientWidth / page.w;
+    var pxPerMm = ctx.sheet.clientWidth / ctx.page.w;
     if (!pxPerMm) return;
-
-    var nDays = doc.dayCount;
-    var total = slots(doc);
     var maxPt = (Layout.TEXT_PT[doc.textSize] || Layout.TEXT_PT.m).label;
 
-    for (var d = 0; d < nDays; d++) {
-      for (var s = 0; s < total; s++) {
-        var cell = ctx.cells[stepIndex(doc, d, s)];
-        if (!cell) continue;
-        var rect = cell.getBoundingClientRect();
-        var cardW = rect.width / pxPerMm;
-        var cardH = rect.height / pxPerMm;
-        if (cardW <= 0 || cardH <= 0) continue;
-
-        var box = cardTextBox(cardW, cardH);
-        ctx.sizeLabel(cell, ctx.labelText(doc, doc.steps[stepIndex(doc, d, s)]), box, maxPt);
-      }
+    for (var i = 0; i < doc.steps.length; i++) {
+      var cell = ctx.cells[i];
+      if (!cell) continue;
+      var rect = cell.getBoundingClientRect();
+      var cardW = rect.width / pxPerMm;
+      var cardH = rect.height / pxPerMm;
+      if (cardW <= 0 || cardH <= 0) continue;
+      ctx.sizeLabel(cell, ctx.labelText(doc, doc.steps[i]), cardTextBox(cardW, cardH), maxPt);
     }
   }
 
@@ -144,6 +121,23 @@
 
   /* ─────────────── PDF ─────────────── */
 
+  /* Hauteurs des deux demi-journées et d'une carte, pour une colonne donnée.
+     Une carte de la demi-journée la plus remplie fait `carte` ; les autres se
+     partagent la même hauteur de zone. */
+  function hauteurs(doc, colH) {
+    var matin = plusRemplie(doc, 'rowsMorning');
+    var aprem = plusRemplie(doc, 'rowsAfternoon');
+    var cartes = matin + aprem;
+    var fixe = HEAD_H + (doc.showMeal ? MEAL_H + PAD : 0) + (cartes + 2) * PAD;
+    var carte = Math.max(8, (colH - fixe) / cartes);
+
+    function zone(n) { return n ? n * carte + (n - 1) * PAD : 0; }
+    return { matin: zone(matin), aprem: zone(aprem), carte: carte };
+  }
+
+  /* Hauteur d'une carte quand `n` activités se partagent une demi-journée. */
+  function partager(zone, n) { return (zone - (n - 1) * PAD) / n; }
+
   async function build_pdf(doc, onProgress, ctor) {
     var pdf = await PdfExport.newDocument(doc, ctor);
 
@@ -153,24 +147,26 @@
     var bodyW = W - 2 * M;
     var pt = Layout.TEXT_PT[doc.textSize] || Layout.TEXT_PT.m;
 
-    /* en-tête : titre et photo du jeune */
-    var headH = 0;
-    if (doc.title) headH = Math.max(headH, pt.title * 0.352778 * 1.25);
-    if (doc.photo) headH = Math.max(headH, PHOTO_H);
-    if (doc.subtitle) headH += pt.subtitle * 0.352778 * 1.3;
+    /* en-tête : titre et photo, puis la consigne en dessous. Une couleur de
+       titre ajoute la même marge intérieure qu'à l'écran. */
+    var head = { ligne: 0, sous: 0, marge: 0 };
+    if (doc.title) head.ligne = pt.title * MM_PER_PT * 1.25;
+    if (doc.photo) head.ligne = Math.max(head.ligne, PHOTO_H);
+    if (doc.subtitle) head.sous = pt.subtitle * MM_PER_PT * 1.3;
+    var headH = head.ligne + head.sous;
+    if (headH && Layout.couleur(doc.titleColor)) {
+      head.marge = 2.5;
+      headH += 2 * head.marge;
+    }
     var headSpace = headH ? headH + 4 : 0;
 
     var footerH = PdfExport.footerHeight(pdf, bodyW);
 
     var nDays = doc.dayCount;
-    var total = slots(doc);
     var colW = (bodyW - (nDays - 1) * COL_GAP) / nDays;
     var gridTop = M + headSpace;
     var gridH = H - M - footerH - gridTop;
-
-    var mealH = doc.showMeal ? MEAL_H : 0;
-    var cardsH = gridH - HEAD_H - mealH - 2 * PAD - (total + (doc.showMeal ? 1 : 0) - 1) * PAD;
-    var cardH = Math.max(8, cardsH / total);
+    var h = hauteurs(doc, gridH);
     var cardW = colW - 2 * PAD;
 
     /* préchargement des images */
@@ -188,61 +184,53 @@
     }
     if (onProgress) onProgress(doc.steps.length, doc.steps.length);
 
-    drawHeader(pdf, doc, W, M, headH, pt);
+    if (headH) drawHeader(pdf, doc, W, M, head, headH, pt);
 
     for (var d = 0; d < nDays; d++) {
-      var day = Layout.DAYS[d];
-      var cx = M + d * (colW + COL_GAP);
-      drawColumn(pdf, doc, day, cx, gridTop, colW, gridH, cardH, pt, images, d);
+      drawColumn(pdf, doc, d, M + d * (colW + COL_GAP), gridTop, colW, gridH, h, pt, images);
     }
 
     PdfExport.drawFooter(pdf, W, H, M);
-    return { pdf: pdf, cellW: cardW, cellH: cardH, loadErrors: loadErrors };
+    return { pdf: pdf, cellW: cardW, cellH: h.carte, loadErrors: loadErrors };
   }
 
-  function drawHeader(pdf, doc, W, M, headH, pt) {
-    if (!headH) return;
+  function drawHeader(pdf, doc, W, M, head, headH, pt) {
     /* L'encadré d'abord : le titre et la photo se posent par-dessus. */
-    var encre = PdfExport.drawTitleBox(pdf, doc, M, M, W - 2 * M, headH);
-    var centre = W / 2;
-    var photoW = 0;
-
-    if (doc.photo) photoW = PHOTO_H * 0.8;
+    var encre = PdfExport.drawTitleBox(pdf, doc, M, M, W - 2 * M, headH) || [0, 0, 0];
+    var milieu = M + head.marge + head.ligne / 2;
+    var photoW = doc.photo ? PHOTO_H * 0.8 : 0;
     var titleW = 0;
+
+    pdf.setFont(Layout.pdfFontName(), 'bold');
+    pdf.setTextColor(encre[0], encre[1], encre[2]);
+
     if (doc.title) {
-      pdf.setFont(Layout.pdfFontName(), 'bold');
       pdf.setFontSize(pt.title);
       titleW = pdf.getTextWidth(doc.title);
     }
-    var totalW = titleW + (photoW ? photoW + 5 : 0);
-    var x = centre - totalW / 2;
+    var x = W / 2 - (titleW + (photoW ? photoW + 5 : 0)) / 2;
 
-    if (doc.title) {
-      if (encre) pdf.setTextColor(encre[0], encre[1], encre[2]);
-      else pdf.setTextColor(0, 0, 0);
-      pdf.text(doc.title, x, M + headH / 2, { align: 'left', baseline: 'middle' });
-    }
+    if (doc.title) pdf.text(doc.title, x, milieu, { align: 'left', baseline: 'middle' });
     if (doc.photo) {
       var px = x + titleW + (titleW ? 5 : 0);
       pdf.setDrawColor(0, 0, 0);
       pdf.setLineWidth(0.6);
       try {
-        pdf.addImage(doc.photo, 'JPEG', px, M + headH / 2 - PHOTO_H / 2, photoW, PHOTO_H);
+        pdf.addImage(doc.photo, 'JPEG', px, milieu - PHOTO_H / 2, photoW, PHOTO_H);
       } catch (err) { /* photo illisible : on continue sans */ }
-      pdf.rect(px, M + headH / 2 - PHOTO_H / 2, photoW, PHOTO_H, 'S');
+      pdf.rect(px, milieu - PHOTO_H / 2, photoW, PHOTO_H, 'S');
     }
     if (doc.subtitle) {
-      pdf.setFont(Layout.pdfFontName(), 'bold');
       pdf.setFontSize(pt.subtitle);
-      pdf.setTextColor(0, 0, 0);
-      pdf.text(doc.subtitle, centre, M + headH + pt.subtitle * 0.352778 * 0.7,
+      pdf.text(doc.subtitle, W / 2, M + head.marge + head.ligne + head.sous / 2,
         { align: 'center', baseline: 'middle' });
     }
   }
 
-  function drawColumn(pdf, doc, day, cx, top, colW, colH, cardH, pt, images, dayIndex) {
-    var fill = Layout.hexToRgb(day.fill);
-    var ink = Layout.hexToRgb(day.ink);
+  function drawColumn(pdf, doc, d, cx, top, colW, colH, h, pt, images) {
+    var teinte = Layout.dayColor(doc, d);
+    var fill = Layout.hexToRgb(teinte.fill);
+    var ink = Layout.hexToRgb(teinte.ink);
 
     pdf.setFillColor(fill[0], fill[1], fill[2]);
     pdf.setDrawColor(0, 0, 0);
@@ -255,25 +243,31 @@
     pdf.setFillColor(255, 255, 255);
     pdf.roundedRect(hx, top + PAD, hw, HEAD_H, 1.6, 1.6, 'FD');
 
-    var fitDay = Layout.fitText(day.nom, hw - 3, HEAD_H - 2, pt.title * 0.8, true);
+    var fitDay = Layout.fitText(Layout.DAYS[d].nom, hw - 3, HEAD_H - 2, pt.title * 0.8, true);
     pdf.setFont(Layout.pdfFontName(), 'bold');
     pdf.setFontSize(fitDay.pt);
     pdf.setTextColor(ink[0], ink[1], ink[2]);
     pdf.text(fitDay.lines[0], cx + colW / 2, top + PAD + HEAD_H / 2,
       { align: 'center', baseline: 'middle' });
 
-    var total = slots(doc);
+    var index = Layout.weekOffset(doc, d);
     var y = top + PAD + HEAD_H + PAD;
 
-    for (var s = 0; s < total; s++) {
-      if (doc.showMeal && s === doc.rowsMorning) {
-        drawMeal(pdf, doc, hx, y, hw, pt);
-        y += MEAL_H + PAD;
+    function demiJournee(zone, combien) {
+      var cardH = partager(zone, combien);
+      for (var s = 0; s < combien; s++) {
+        drawCard(pdf, doc, hx, y + s * (cardH + PAD), hw, cardH, doc.steps[index], images[index], pt);
+        index++;
       }
-      var index = stepIndex(doc, dayIndex, s);
-      drawCard(pdf, doc, hx, y, hw, cardH, doc.steps[index], images[index], pt);
-      y += cardH + PAD;
+      if (zone) y += zone + PAD;
     }
+
+    demiJournee(h.matin, doc.rowsMorning[d]);
+    if (doc.showMeal) {
+      drawMeal(pdf, doc, hx, y, hw, pt);
+      y += MEAL_H + PAD;
+    }
+    demiJournee(h.aprem, doc.rowsAfternoon[d]);
   }
 
   function drawMeal(pdf, doc, x, y, w, pt) {
@@ -318,7 +312,7 @@
     if (!text) return;
 
     var fit = Layout.fitText(text, box.w, box.h, pt.label, true);
-    var lh = fit.pt * 0.352778 * 1.2;
+    var lh = fit.pt * MM_PER_PT * 1.2;
     var blockH = fit.lines.length * lh;
     var topText = innerY + imgH + (box.h - blockH) / 2;
 
@@ -333,7 +327,6 @@
 
   global.TypeWeek = {
     renderPreview: renderPreview,
-    build: build_pdf,
-    stepIndex: stepIndex
+    build: build_pdf
   };
 })(window);
