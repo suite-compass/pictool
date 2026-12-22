@@ -100,7 +100,17 @@
   function sizeTexts(doc, ctx) {
     var pxPerMm = ctx.sheet.clientWidth / ctx.page.w;
     if (!pxPerMm) return;
-    var maxPt = (Layout.TEXT_PT[doc.textSize] || Layout.TEXT_PT.m).label;
+    var tailles = Layout.TEXT_PT[doc.textSize] || Layout.TEXT_PT.m;
+    var maxPt = tailles.label;
+
+    /* Nom du jour : réduit s'il le faut pour tenir, comme dans le PDF. */
+    var noms = ctx.grid.querySelectorAll('.week-head');
+    for (var d = 0; d < noms.length; d++) {
+      var place = noms[d].offsetWidth / pxPerMm - 3;
+      if (place <= 0) continue;
+      var nom = Layout.fitText(noms[d].textContent, place, HEAD_H - 2, tailles.title * 0.8, true, 0.3);
+      noms[d].style.fontSize = 'calc(' + nom.pt + ' * 0.352778 * var(--mm))';
+    }
 
     for (var i = 0; i < doc.steps.length; i++) {
       var cell = ctx.cells[i];
@@ -243,7 +253,7 @@
     pdf.setFillColor(255, 255, 255);
     pdf.roundedRect(hx, top + PAD, hw, HEAD_H, 1.6, 1.6, 'FD');
 
-    var fitDay = Layout.fitText(Layout.DAYS[d].nom, hw - 3, HEAD_H - 2, pt.title * 0.8, true);
+    var fitDay = Layout.fitText(Layout.DAYS[d].nom, hw - 3, HEAD_H - 2, pt.title * 0.8, true, 0.3);
     pdf.setFont(Layout.pdfFontName(), 'bold');
     pdf.setFontSize(fitDay.pt);
     pdf.setTextColor(ink[0], ink[1], ink[2]);
@@ -277,7 +287,7 @@
     pdf.roundedRect(x, y, w, MEAL_H, MEAL_H / 2, MEAL_H / 2, 'FD');
 
     var text = doc.mealLabel || 'REPAS';
-    var fit = Layout.fitText(text, w - 6, MEAL_H - 2, pt.label * 1.1, true);
+    var fit = Layout.fitText(text, w - 6, MEAL_H - 2, pt.label * 1.1, true, 0.3);
     pdf.setFont(Layout.pdfFontName(), 'bold');
     pdf.setFontSize(fit.pt);
     pdf.setTextColor(0, 0, 0);

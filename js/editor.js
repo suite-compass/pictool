@@ -7,6 +7,7 @@
 
   var PICTO_MIME = 'application/x-pictool-picto';
   var STEP_MIME = 'application/x-pictool-step';
+  var INVITE = 'Pictogramme ou photo';      // dans les cases vides, à l'écran seulement
 
   var sheet, wrap, grid, titleEl, subtitleEl, photoEl, endTextEl, licenceEl;
   var formatLabel, stepsLabel;
@@ -70,8 +71,7 @@
 
     var empty = document.createElement('div');
     empty.className = 'cell-empty';
-    empty.innerHTML = '<b>+</b><span>Pictogramme<br>ou photo</span>';
-
+    empty.innerHTML = '<b>+</b><span>' + INVITE.replace(' ', ' <br>') + '</span>';
 
     /* Si le pictogramme ne peut pas être téléchargé — fichier absent chez
        ARASAAC, connexion coupée, débit limité par un VPN ou un réseau
@@ -238,6 +238,55 @@
     else if (doc.kind === 'cards') renderCards(doc, page);
     else if (doc.kind === 'tla') renderTla(doc, page);
     else renderSequence(doc, page);
+
+    ajusterInvites(page);
+  }
+
+  /* ── L'invite des cases vides : « + Pictogramme ou photo » ──
+     Une petite case (trois activités le matin, sept jours en portrait) n'a pas
+     la place du texte sous le « + ». Plutôt que de le couper ou de le réduire
+     jusqu'à l'illisible, l'invite change de forme :
+       - `dessous` : le texte sous le « + », quand la place est là ;
+       - `ligne`   : tout sur une ligne, dans une case basse et large ;
+       - `cote`    : le texte sur deux lignes, à côté du « + » ;
+       - `plus`    : le « + » seul, quand rien de tout cela ne tient.
+     Dimensions en millimètres, les mêmes que `.cell-empty` dans la feuille. */
+  var INVITE_PT = 9, INVITE_LIGNE = INVITE_PT * 0.352778 * 1.15;
+  var INVITE_BORD = 1.2;              // deux tirets de 0,6 mm
+
+  function formeInvite(w, h) {
+    var l = w - INVITE_BORD - 0.6, t = h - INVITE_BORD;
+    function tient(texte, largeur) {
+      return largeur > 0 && Layout.wrapLines(texte, largeur, INVITE_PT).length === 1;
+    }
+    if (tient('Pictogramme', l) && t >= 1 + 7.1 + 1 + 2 * INVITE_LIGNE) return 'dessous';
+    /* À côté : 4,5 mm pour le « + » de 14 points et l'espace avant le texte. */
+    if (tient(INVITE, l - 4.5) && t >= 5.2) return 'ligne';
+    if (tient('Pictogramme', l - 4.5) && t >= 2 * INVITE_LIGNE + 0.4) return 'cote';
+    return 'plus';
+  }
+
+  function ajusterInvites(page) {
+    var pxPerMm = sheet.clientWidth / page.w;
+    if (!pxPerMm) return;               // planche masquée : rien à mesurer
+
+    /* On mesure tout avant d'écrire, pour ne pas relancer la mise en page à
+       chaque case. */
+    var zones = cells.map(function (cell) {
+      var media = cell._parts.empty.parentNode;
+      var style = getComputedStyle(media);
+      return {
+        w: (media.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) / pxPerMm,
+        h: (media.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / pxPerMm
+      };
+    });
+    zones.forEach(function (z, i) {
+      if (!(z.w > 0 && z.h > 0)) return;
+      var empty = cells[i]._parts.empty;
+      empty.dataset.forme = formeInvite(z.w, z.h);
+      /* Hauteur du « + » seul : 7 mm, moins si la case est plus basse. */
+      empty.style.setProperty('--plus', Math.max(2, Math.min(7, z.h - INVITE_BORD, z.w - INVITE_BORD)).toFixed(2));
+    });
   }
 
   /* Contexte commun passé aux modules de type de support. */
